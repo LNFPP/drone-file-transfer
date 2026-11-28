@@ -14,8 +14,8 @@ struct AwardRow: Identifiable, Hashable {
     /// Every column except the Start/Stop times, in CSV order: used to find the folders.
     let values: [String]
 
-    /// Rows with the same values share a folder.
-    var folderKey: String { values.map(AppSettings.key).joined(separator: "|") }
+    /// Rows with the same award + winner + speaker share a folder.
+    var folderKey: String { [award, winner, speaker].map(AppSettings.key).joined(separator: "|") }
 }
 
 enum AwardsLog {
@@ -203,15 +203,30 @@ enum AwardsMatcher {
 // MARK: - Finding each clip's folder
 
 enum AwardFolders {
-    /// Starts at the main folder. At each level, looks for a folder named like any of the row's
-    /// CSV values not used yet (Speaker, Award Name, Winner, ... in any order), goes into it, and repeats
-    /// until no folder matches. The clip goes in the deepest folder reached.
-    /// Exact names win over partial ones. Returns nil if not even the first level matched.
-    static func resolve(values: [String], main: String) -> (path: String?, matched: [String], missing: String) {
-        let d = Folders.descend(values, from: main)
-        if d.matched.isEmpty {
-            return (nil, [], "No folder in \(main) is named like any of: \(values.joined(separator: ", "))")
+    /// Main folder -> <Award Name> -> <Winner> -> <Speaker>, in that order, each found by name
+    /// (capitals, spaces, punctuation ignored; & = and). Exact name first, else the one folder that
+    /// starts with the name (so "Best New Hire" never lands in "CM Best New Hire").
+    /// Blank values are skipped (e.g. UNASSIGNED rows go to Main/UNASSIGNED).
+    /// Every non-blank level must be found, otherwise returns what's missing so the app can ask.
+    static func resolve(award: String, winner: String, speaker: String, main: String) -> (path: String?, missing: String) {
+        var here = main
+        for (label, name) in [("Award", award), ("Winner", winner), ("Speaker", speaker)] {
+            if name.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            guard let next = child(named: name, in: here) else {
+                return (nil, "No \(label) folder named \u{201C}\(name)\u{201D} in \(here)")
+            }
+            here = next
         }
-        return (d.path, d.matched, "")
+        return here == main ? (nil, "This row has no Award, Winner or Speaker") : (here, "")
+    }
+
+    private static func child(named name: String, in parent: String) -> String? {
+        let want = Folders.simple(name)
+        guard !want.isEmpty, let items = try? FileManager.default.contentsOfDirectory(atPath: parent) else { return nil }
+        let dirs = items.filter { !$0.hasPrefix(".") && Folders.isFolder((parent as NSString).appendingPathComponent($0)) }
+        let full = { (n: String) in (parent as NSString).appendingPathComponent(n) }
+        if let exact = dirs.first(where: { Folders.simple($0) == want }) { return full(exact) }
+        let starts = dirs.filter { Folders.simple($0).hasPrefix(want) }
+        return starts.count == 1 ? full(starts[0]) : nil
     }
 }
