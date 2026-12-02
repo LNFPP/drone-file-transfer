@@ -56,6 +56,7 @@ struct Report {
     var copied = 0
     var alreadyThere = 0
     var failed: [(String, String)] = []
+    var nameTaken: [String] = []       // same name already in the folder (different size): not copied
     var unsorted: [String] = []
     var unmatched360: [String] = []
     var notFound: [(PanoRow, String)] = []
@@ -418,6 +419,7 @@ final class RunModel: ObservableObject {
                     switch Sorter.copyVerified(j.file, to: j.dir, as: j.name) {
                     case .copied(_): rep.copied += 1
                     case .alreadyThere(_): rep.alreadyThere += 1
+                    case .nameTaken(let u): rep.nameTaken.append(u.path)
                     case .failed(let why): rep.failed.append((j.file.name, why))
                     }
                     done += 1

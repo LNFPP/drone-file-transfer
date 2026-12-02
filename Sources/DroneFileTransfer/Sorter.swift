@@ -314,7 +314,9 @@ enum Sorter {
 
     // MARK: - Safe copy
 
-    enum CopyResult { case copied(URL), alreadyThere(URL), failed(String) }
+    /// alreadyThere = same name + same size is in the folder (an earlier copy).
+    /// nameTaken = a file with the same name but a different size is there; it's left alone and nothing is copied.
+    enum CopyResult { case copied(URL), alreadyThere(URL), nameTaken(URL), failed(String) }
 
     static func sha256(_ url: URL) throws -> SHA256Digest {
         let h = try FileHandle(forReadingFrom: url)
@@ -351,16 +353,12 @@ enum Sorter {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            var dest = dir.appendingPathComponent(name ?? f.name)
+            let dest = dir.appendingPathComponent(name ?? f.name)
+            // A file with this name is already in the folder: never copy over it or next to it.
             if fm.fileExists(atPath: dest.path) {
                 let existing = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? -1
-                if existing == f.size { unhide(dest); return .alreadyThere(dest) }
-                let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
-                var n = 2
-                repeat {
-                    dest = dir.appendingPathComponent("\(base)_\(n).\(ext)")
-                    n += 1
-                } while fm.fileExists(atPath: dest.path)
+                unhide(dest)
+                return existing == f.size ? .alreadyThere(dest) : .nameTaken(dest)
             }
             let tmp = dir.appendingPathComponent(".copying-\(dest.lastPathComponent)")
             try? fm.removeItem(at: tmp)

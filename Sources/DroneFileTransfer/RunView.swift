@@ -320,9 +320,12 @@ struct RunView: View {
     private var doneSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.report.failed.isEmpty ? "Done \u{2713}" : "Done, with problems").font(.title2.bold())
-            Text("\(model.report.copied) copied  \u{00B7}  \(model.report.alreadyThere) were already there  \u{00B7}  \(model.report.failed.count) failed")
+            Text("\(model.report.copied) copied  \u{00B7}  \(model.report.alreadyThere + model.report.nameTaken.count) already there (skipped)  \u{00B7}  \(model.report.failed.count) failed")
             if !model.report.failed.isEmpty {
                 listBox("Failed (not copied)", .red, model.report.failed.map { "\($0.0) \u{2014} \($0.1)" })
+            }
+            if !model.report.nameTaken.isEmpty {
+                listBox("Not copied \u{2014} a different file with the same name is already there (\(model.report.nameTaken.count))", .orange, model.report.nameTaken)
             }
             notFoundBox
             if !model.report.unmatched360.isEmpty {

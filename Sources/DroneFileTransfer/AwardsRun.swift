@@ -34,6 +34,7 @@ struct AwardsReport {
     var copied = 0
     var alreadyThere = 0
     var failed: [(String, String)] = []
+    var nameTaken: [String] = []       // same name already in the folder (different size): not copied
     var noClip: [AwardRow] = []        // rows with no clip in their time
     var skipped: [String] = []         // awards you chose to skip
     var leftAlone = 0                  // clips not matched to any CSV row
@@ -170,6 +171,7 @@ final class AwardsModel: ObservableObject {
                     switch Sorter.copyVerified(c.file, to: g.folder) {
                     case .copied(let u): rep.copied += 1; rep.results.append((c.file.name, u, "copied"))
                     case .alreadyThere(let u): rep.alreadyThere += 1; rep.results.append((c.file.name, u, "already there"))
+                    case .nameTaken(let u): rep.nameTaken.append(u.path)
                     case .failed(let why): rep.failed.append((c.file.name, why))
                     }
                     done += 1
@@ -413,13 +415,20 @@ struct AwardsRunSection: View {
     private var done: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.report.failed.isEmpty ? "Done \u{2713}" : "Done, with problems").font(.title2.bold())
-            Text("\(model.report.copied) copied  \u{00B7}  \(model.report.alreadyThere) were already there  \u{00B7}  \(model.report.failed.count) failed")
+            Text("\(model.report.copied) copied  \u{00B7}  \(model.report.alreadyThere + model.report.nameTaken.count) already there (skipped)  \u{00B7}  \(model.report.failed.count) failed")
             if !model.report.failed.isEmpty {
                 GroupBox(label: Text("Failed (not copied)").foregroundColor(.red)) {
                     VStack(alignment: .leading) {
                         ForEach(Array(model.report.failed.enumerated()), id: \.offset) { item in
                             Text("\(item.element.0) \u{2014} \(item.element.1)").font(.callout).textSelection(.enabled)
                         }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                }
+            }
+            if !model.report.nameTaken.isEmpty {
+                GroupBox(label: Text("Not copied \u{2014} a different file with the same name is already there (\(model.report.nameTaken.count))").foregroundColor(.orange)) {
+                    VStack(alignment: .leading) {
+                        ForEach(model.report.nameTaken, id: \.self) { Text($0).font(.callout).textSelection(.enabled) }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                 }
             }
